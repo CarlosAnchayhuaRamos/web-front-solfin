@@ -65,6 +65,8 @@ export interface DisburseCreditInput {
 }
 
 export interface PaymentVoucher {
+  penaltyPaid?: number;
+  nextDueDate?: string | null;
   amount: number;
   cashierName: string;
   clientDni: string;

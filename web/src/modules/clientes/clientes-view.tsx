@@ -790,15 +790,20 @@ const printVoucher = (voucher: PaymentVoucher, targetWindow?: Window | null) => 
   const clientDni = escapePrintHtml(voucher.clientDni);
   const clientName = escapePrintHtml(voucher.clientName);
   const creditCode = escapePrintHtml(voucher.creditCode);
+  const paidDate = new Date(voucher.paidAt).toLocaleDateString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric' });
+  let nextDueDate = 'No disponible';
+  if (voucher.nextDueDate === null) nextDueDate = 'Sin cuotas por vencer';
+  if (voucher.nextDueDate) nextDueDate = voucher.nextDueDate.split('-').reverse().join('/');
+  const penaltyPaid = voucher.penaltyPaid === undefined ? 'No disponible' : formatMoney(voucher.penaltyPaid);
   const voucherCopy = (includeSignature: boolean) => `
     <section class="voucher-copy">
       ${getPrintBrandMarkup(window.location.origin)}
       <div class="voucher-heading"><h1>Voucher de pago</h1><span>${includeSignature ? 'EMPRESA' : 'CLIENTE'}</span></div>
       <p><span>Cliente</span><strong>${clientName}</strong></p>
       <p><span>DNI / Credito</span><strong>${clientDni} / ${creditCode}</strong></p>
-      <p><span>Cuotas</span><strong>${voucher.scheduleNumbers.join(', ')}</strong></p>
-      <p class="amount"><span>Total</span><strong>${formatMoney(voucher.amount)}</strong></p>
-      <p><span>Saldo pendiente</span><strong>${formatMoney(voucher.remainingBalance)}</strong></p>
+      <div class="paired"><p><span>Cuotas</span><strong>${voucher.scheduleNumbers.join(', ')}</strong></p><p><span>Fecha de pago</span><strong>${escapePrintHtml(paidDate)}</strong></p></div>
+      <div class="paired amount"><p><span>Total</span><strong>${formatMoney(voucher.amount)}</strong></p><p class="penalty"><span>Mora pagada</span><strong>${penaltyPaid}</strong></p></div>
+      <div class="paired"><p><span>Saldo pendiente</span><strong>${formatMoney(voucher.remainingBalance)}</strong></p><p><span>Prox. vencimiento</span><strong>${escapePrintHtml(nextDueDate)}</strong></p></div>
       <footer><span>Usuario</span><strong>${cashierName}</strong></footer>
       ${includeSignature ? '<div class="signature"><span>Firma del cliente</span></div>' : ''}
     </section>
@@ -823,12 +828,16 @@ const printVoucher = (voucher: PaymentVoucher, targetWindow?: Window | null) => 
           p { display: grid; grid-template-columns: 23mm minmax(0, 1fr); gap: 2mm; margin: 1mm 0; }
           p span, footer span { color: #4b5563; }
           p strong, footer strong { overflow-wrap: anywhere; }
+          .paired { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3mm; margin: 1mm 0; }
+          .paired p { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1mm; margin: 0; font-size: 8pt; }
+          .paired strong { white-space: nowrap; }
+          .paired.amount p:first-child { font-size: 11pt; }
           ${getPrintBrandStyles()}
           .print-brand { gap: 2mm; padding-bottom: 2mm; border-bottom-width: 1px; }
           .print-brand__logo { width: 8mm; height: 8mm; }
           .print-brand__name { font-size: 11pt; letter-spacing: 0; }
           .print-brand__tagline { font-size: 7pt; letter-spacing: 0; }
-          .amount { border-top: 1px solid #aaa; margin-top: 2mm; padding-top: 2mm; font-size: 11pt; }
+          .amount { border-top: 1px solid #aaa; margin-top: 1mm; padding-top: 1mm; font-size: 11pt; }
           .signature { width: 55mm; max-width: 100%; margin: 7mm auto 0; border-top: 1px solid #111; padding-top: 1mm; text-align: center; font-size: 8pt; }
           footer { display: grid; grid-template-columns: 23mm minmax(0, 1fr); gap: 2mm; margin-top: 1.5mm; border-top: 1px solid #aaa; padding-top: 1.5mm; font-size: 8pt; }
           @media print { .voucher-sheet { padding-top: 0; } }

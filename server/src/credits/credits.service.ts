@@ -416,17 +416,31 @@ export class CreditsService {
       const appliedSchedules: number[] = [];
       const paymentIds: string[] = [];
       let remainingAmount = paymentAmount;
+      let penaltyPaid = 0;
 
       for (const schedule of schedules) {
         if (remainingAmount <= 0) break;
 
         const schedulePenalty = this.calculatePenalty(schedule, credit.paymentFrequency, penaltySettings);
         const schedulePending = this.roundMoney(Number(schedule.totalDue) + schedulePenalty - Number(schedule.paidAmount));
+        // Older payments may have left a settled installment partial due to floating-point comparisons.
+        if (schedulePending <= 0) {
+          const lastPayment = await tx.payment.findFirst({
+            where: { paymentScheduleId: schedule.id, reversedAt: null },
+            orderBy: { paidAt: 'desc' },
+            select: { paidAt: true },
+          });
+          await tx.paymentSchedule.update({
+            where: { id: schedule.id },
+            data: { status: PaymentStatus.PAGADO, paidAt: schedule.paidAt ?? lastPayment?.paidAt ?? null },
+          });
+          continue;
+        }
         const appliedAmount = this.roundMoney(Math.min(remainingAmount, schedulePending));
         const newPaidAmount = this.roundMoney(Number(schedule.paidAmount) + appliedAmount);
         const basePending = Math.max(0, Number(schedule.totalDue) - (Number(schedule.paidAmount) - Number(schedule.penaltyPaid)));
         const penaltyPayment = this.roundMoney(Math.max(0, appliedAmount - basePending));
-        const isPaid = newPaidAmount >= Number(schedule.totalDue) + schedulePenalty;
+        const isPaid = newPaidAmount >= this.roundMoney(Number(schedule.totalDue) + schedulePenalty);
         const payment = await tx.payment.create({
           data: {
             amount: appliedAmount,
@@ -439,6 +453,7 @@ export class CreditsService {
         });
 
         paymentIds.push(payment.id);
+        penaltyPaid = this.roundMoney(penaltyPaid + penaltyPayment);
 
         await tx.paymentSchedule.update({
           data: {
@@ -474,7 +489,14 @@ export class CreditsService {
         await tx.credit.update({ where: { id: creditId }, data: { status: CreditStatus.PAGADO, closedAt: new Date() } });
         await tx.creditStatusHistory.create({ data: { creditId, changedById: input.userId, fromStatus: credit.status, toStatus: CreditStatus.PAGADO } });
       }
+      const nextSchedule = await tx.paymentSchedule.findFirst({
+        where: { creditId, status: { in: [PaymentStatus.PENDIENTE, PaymentStatus.PARCIAL, PaymentStatus.VENCIDO] }, dueDate: { gte: limaDate() } },
+        orderBy: [{ dueDate: 'asc' }, { installmentNo: 'asc' }],
+        select: { dueDate: true },
+      });
       const voucher = {
+          penaltyPaid,
+          nextDueDate: nextSchedule?.dueDate.toISOString().slice(0, 10) ?? null,
           amount: paymentAmount,
           cashierName: cashSession.user.fullName,
           clientDni: credit.client.dni,

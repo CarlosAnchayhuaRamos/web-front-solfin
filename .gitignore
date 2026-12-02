@@ -9,6 +9,7 @@ lerna-debug.log*
 .env
 .env.local
 .uploads/
+/docs/
 
 node_modules
 build

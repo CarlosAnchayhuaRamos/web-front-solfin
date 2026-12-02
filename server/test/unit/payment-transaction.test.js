@@ -12,12 +12,13 @@ const makeService = () => {
     },
     paymentReceipt: { findUnique: jest.fn(async ({ where }) => receipts.get(where.id)), create: jest.fn(async ({ data }) => { receipts.set(data.id, data); }) },
     paymentSchedule: {
+      findFirst: jest.fn(async () => null),
       findMany: jest.fn(async () => [{ ...schedule }]),
       update: jest.fn(async ({ data }) => Object.assign(schedule, data)),
       count: jest.fn(async () => schedule.status === 'PAGADO' ? 0 : 1),
     },
     cashSession: { findFirst: jest.fn(async () => ({ id: 'cash', user: { fullName: 'Cashier' } })), findUnique: jest.fn(async () => ({ status: 'OPEN' })) },
-    payment: { create: jest.fn(async () => ({ id: 'payment' })) },
+    payment: { create: jest.fn(async () => ({ id: 'payment' })), findFirst: jest.fn(async () => ({ paidAt: new Date('2026-11-30T13:59:02Z') })) },
     cashMovement: { create: jest.fn() }, creditStatusHistory: { create: jest.fn() },
     auditLog: { create: jest.fn() },
   };
@@ -28,6 +29,28 @@ const makeService = () => {
   return { service, tx, calls, schedule };
 };
 const input = { amount: 50, userId: 'cashier', requestId: '00000000-0000-4000-8000-000000000001' };
+
+test('decimal total with penalty closes a fully paid installment', async () => {
+  const { service, schedule } = makeService();
+  Object.assign(schedule, { totalDue: 44.1, paidAmount: 10.81, penalty: 1.38 });
+  service.calculatePenalty = () => 1.38;
+  await service.payInstallments('credit', { ...input, amount: 34.67 });
+  expect(schedule.paidAmount).toBe(45.48);
+  expect(schedule.status).toBe('PAGADO');
+});
+
+test('settled partial installment is repaired without creating a zero payment', async () => {
+  const { service, tx, schedule } = makeService();
+  const settled = { ...schedule, id: 'settled', totalDue: 44.1, paidAmount: 45.48, penalty: 1.38, penaltyPaid: 1.38, status: 'PARCIAL' };
+  tx.paymentSchedule.findMany.mockResolvedValue([settled, { ...schedule, installmentNo: 2 }]);
+  service.calculatePenalty = (item) => Number(item.penalty);
+  const result = await service.payInstallments('credit', { ...input, amount: 25 });
+  expect(tx.payment.create).toHaveBeenCalledTimes(1);
+  expect(tx.payment.create).toHaveBeenCalledWith({ data: expect.objectContaining({ amount: 25, paymentScheduleId: 'schedule' }) });
+  expect(tx.cashMovement.create).toHaveBeenCalledTimes(1);
+  expect(tx.paymentSchedule.update).toHaveBeenCalledWith({ where: { id: 'settled' }, data: { status: 'PAGADO', paidAt: new Date('2026-11-30T13:59:02Z') } });
+  expect(result.voucher.scheduleNumbers).toEqual([2]);
+});
 
 test('retrying same receipt returns original voucher without collecting again', async () => {
   const { service, tx, calls, schedule } = makeService();
@@ -67,7 +90,10 @@ test('closed cash session prevents all payment writes', async () => {
 test('partial penalty payment preserves base-first allocation in the receipt', async () => {
   const { service, tx } = makeService();
   service.calculatePenalty = () => 10;
-  await service.payInstallments('credit', { ...input, amount: 105 });
+  tx.paymentSchedule.findFirst.mockResolvedValue({ dueDate: new Date('2099-01-02T00:00:00Z') });
+  const result = await service.payInstallments('credit', { ...input, amount: 105 });
+  expect(result.voucher.penaltyPaid).toBe(5);
+  expect(result.voucher.nextDueDate).toBe('2099-01-02');
   expect(tx.payment.create).toHaveBeenCalledWith({ data: expect.objectContaining({ amount: 105, baseAmount: 100, penaltyAmount: 5 }) });
 });
 
