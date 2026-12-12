@@ -55,5 +55,10 @@ test('contract distinguishes fixed, simple and capped penalty terms', () => {
   expect(getPenaltyClause(terms)).not.toContain('anual');
   expect(getPenaltyClause({ ...terms, method: 'SIMPLE' })).toContain('1.000% diario');
   expect(getPenaltyClause({ ...terms, method: 'CAPPED_SIMPLE' })).toContain('15.000%');
-  expect(getPenaltyClause(terms)).toContain('2 dias de gracia');
+  expect(getPenaltyClause(terms)).toContain('2 dias calendario de gracia');
+  expect(getPenaltyClause(terms)).not.toContain('feriados');
+  const activeClause = getPenaltyClause({ ...terms, businessDaysFrom: '2026-12-12' });
+  expect(activeClause).toContain('Desde 2026-12-12');
+  expect(activeClause).toContain('domingos y feriados nacionales de Peru no generan mora');
+  expect(activeClause).toContain('no suspende la mora futura');
 });

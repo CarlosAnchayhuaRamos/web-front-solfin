@@ -51,6 +51,7 @@ export interface ConfirmCreditDocumentInput {
 }
 
 export interface PenaltyScheduleState {
+  penaltyWaived?: unknown;
   dueDate: Date;
   paidAmount: unknown;
   penalty: unknown;
@@ -58,6 +59,20 @@ export interface PenaltyScheduleState {
   penaltyAccruedDays: number;
   status: string;
   totalDue: unknown;
+}
+
+export interface WaivePenaltyInput {
+  requestId: string;
+  reason: string;
+  mode: 'FULL' | 'PARTIAL';
+  amount?: number;
+}
+
+export interface PenaltyWaiverResult {
+  id: string;
+  amount: number;
+  remainingPenalty: number;
+  createdAt: string;
 }
 
 export interface DisburseCreditInput {

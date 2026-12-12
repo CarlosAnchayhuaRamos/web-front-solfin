@@ -911,6 +911,41 @@ a {
   margin-top: 12px;
 }
 
+.credit-actions-cell {
+  min-width: 160px;
+}
+
+.credit-actions-cell select {
+  width: 100%;
+  min-width: 132px;
+}
+
+.credit-actions-cell .button {
+  margin-bottom: 6px;
+}
+
+.credit-action-row > td {
+  background: var(--muted);
+  white-space: normal;
+}
+
+.credit-action-row .credit-reversal {
+  margin: 0;
+  padding: 8px 0;
+  border: 0;
+}
+
+.credit-action-row h3 {
+  font-size: 16px;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .credit-action-row .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .credit-reversal label {
   display: grid;
   gap: 6px;

@@ -9,6 +9,7 @@ import { PageHeader } from '../../common/layout/PageHeader';
 import { clientStatusOptions, initialClientForm, initialCreditDocumentChecklist } from './data';
 import { useClientCredits, useClients } from './hooks';
 import { CreditReversal, ReversalReceipt } from './components/credit-reversal';
+import { PenaltyWaiver } from './components/penalty-waiver';
 import {
   getClientRiskColor,
   getClientRiskLabel,
@@ -54,6 +55,7 @@ export const ClientesView: React.FC = () => {
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [selectedCreditId, setSelectedCreditId] = useState<string | null>(null);
   const [reversalCreditId, setReversalCreditId] = useState<string | null>(null);
+  const [waiverCreditId, setWaiverCreditId] = useState<string | null>(null);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [documentError, setDocumentError] = useState<string | null>(null);
@@ -72,7 +74,6 @@ export const ClientesView: React.FC = () => {
   }, [credits]);
 
   const selectedCredit = credits?.find((credit) => credit.id === selectedCreditId) ?? null;
-  const reversalCredit = credits?.find((credit) => credit.id === reversalCreditId) ?? null;
   const parsedPaymentAmount = Number(paymentAmount);
   const isPaymentAmountValid = Number.isFinite(parsedPaymentAmount) && parsedPaymentAmount > 0;
   const canPayInstallments = canUseCashSessions;
@@ -100,6 +101,8 @@ export const ClientesView: React.FC = () => {
   };
 
   const handleCreateClick = () => {
+    setWaiverCreditId(null);
+    setReversalCreditId(null);
     setSelectedClient(null);
     setSelectedCreditId(null);
     setSelectedScheduleId(null);
@@ -117,6 +120,7 @@ export const ClientesView: React.FC = () => {
 
   const handleSelectClient = (client: Client) => {
     setReversalCreditId(null);
+    setWaiverCreditId(null);
     setSelectedClient(client);
     setSelectedCreditId(null);
     setSelectedScheduleId(null);
@@ -522,7 +526,6 @@ export const ClientesView: React.FC = () => {
             <div className="card__body">
               {creditsError ? <p className="message--error">{creditsError}</p> : null}
               {reversalVoucher ? <ReversalReceipt voucher={reversalVoucher} /> : null}
-              {reversalCredit && canAssignCreditAdvisor ? <CreditReversal key={reversalCredit.id} credit={reversalCredit} sessions={openCashSessions} busy={isReversing} submit={reverseCredit} close={() => setReversalCreditId(null)} /> : null}
               {documentError ? <p className="message--error">{documentError}</p> : null}
               {downloadError ? <p className="message--error">{downloadError}</p> : null}
               {selectedCredit?.files.map((file) => (
@@ -547,7 +550,7 @@ export const ClientesView: React.FC = () => {
                         <th className="table__number">Valor neto</th>
                         <th>Estado</th>
                         <th>Asesor</th>
-                        <th>Accion</th>
+                        <th>Acciones</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -556,6 +559,7 @@ export const ClientesView: React.FC = () => {
                         const areCreditDocumentsReady = isCreditDocumentChecklistComplete(creditDocuments);
 
                         return (
+                        <React.Fragment key={credit.id}>
                         <tr
                           className={selectedCreditId === credit.id ? 'table__row--selected' : undefined}
                           data-interactive="true"
@@ -590,7 +594,7 @@ export const ClientesView: React.FC = () => {
                               credit.advisorName
                             )}
                           </td>
-                          <td onClick={(event) => event.stopPropagation()}>
+                          <td className="credit-actions-cell" onClick={(event) => event.stopPropagation()}>
                             {credit.status === 'APROBADO' && canDisburseCredits ? (
                               <Button
                                 className="button--compact"
@@ -600,9 +604,32 @@ export const ClientesView: React.FC = () => {
                                 Desembolsar
                               </Button>
                             ) : null}
-                            {canAssignCreditAdvisor && credit.status !== 'CANCELADO' ? <Button className="button--compact" variant="destructive" disabled={isReversing || isPaying || isDisbursing} onClick={() => setReversalCreditId(credit.id)}>Revertir</Button> : null}
+                            {canAssignCreditAdvisor && credit.status !== 'CANCELADO' ? (
+                              <select
+                                aria-label={`Acciones de ${credit.code}`}
+                                value=""
+                                disabled={isReversing || isPaying || isDisbursing || Boolean(waiverCreditId) || Boolean(reversalCreditId)}
+                                onChange={(event) => {
+                                  if (event.target.value === 'WAIVE') setWaiverCreditId(credit.id);
+                                  if (event.target.value === 'REVERSE') setReversalCreditId(credit.id);
+                                }}
+                              >
+                                <option value="" disabled>Acciones</option>
+                                {['ACTIVO', 'VENCIDO'].includes(credit.status) && credit.overdueAmount > 0 ? <option value="WAIVE">Condonar mora</option> : null}
+                                <option value="REVERSE">Revertir</option>
+                              </select>
+                            ) : null}
                           </td>
                         </tr>
+                        {canAssignCreditAdvisor && (waiverCreditId === credit.id || reversalCreditId === credit.id) ? (
+                          <tr className="credit-action-row">
+                            <td colSpan={8}>
+                              {waiverCreditId === credit.id ? <PenaltyWaiver credit={credit} refresh={async () => { await fetchCredits(selectedClient.id); await refetch(); }} close={() => setWaiverCreditId(null)} /> : null}
+                              {reversalCreditId === credit.id ? <CreditReversal credit={credit} sessions={openCashSessions} busy={isReversing} submit={reverseCredit} close={() => setReversalCreditId(null)} /> : null}
+                            </td>
+                          </tr>
+                        ) : null}
+                        </React.Fragment>
                         );
                       })}
                     </tbody>
@@ -695,6 +722,7 @@ export const ClientesView: React.FC = () => {
                         <th className="table__number">Capital</th>
                         <th className="table__number">Interes</th>
                         <th className="table__number">Mora</th>
+                        <th className="table__number">Condonada</th>
                         <th className="table__number">Total</th>
                         <th>Fecha de pago</th>
                         <th className="table__number">Saldo</th>
@@ -721,6 +749,7 @@ export const ClientesView: React.FC = () => {
                             <td className="money">{formatMoney(schedule.principal)}</td>
                             <td className="money">{formatMoney(schedule.interest)}</td>
                             <td className="money">{formatMoney(schedule.penalty)}</td>
+                            <td className="money">{schedule.penaltyWaived === undefined ? '-' : formatMoney(schedule.penaltyWaived)}</td>
                             <td className="money">{formatMoney(schedule.totalDue)}</td>
                             <td>{schedule.paidAt ? formatDueDate(schedule.paidAt) : '-'}</td>
                             <td className="money">{formatMoney(pendingAmount)}</td>

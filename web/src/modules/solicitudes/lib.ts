@@ -39,7 +39,8 @@ export const normalizeDateInput = (value: string) => {
 };
 
 export const getPenaltyClause = (terms: CreditContractData['penaltyTerms']) => {
-  const grace = `Se aplican ${terms.graceDays} dias de gracia; se cobran solo los dias posteriores a la gracia.`;
+  const calendar = terms.businessDaysFrom ? ` Desde ${terms.businessDaysFrom}, domingos y feriados nacionales de Peru no generan mora. Los vencimientos desde esa fecha en dias cerrados pasan al siguiente dia de atencion; sabados abiertos salvo feriado. La condonacion de mora acumulada no suspende la mora futura ni restablece el tope original.` : '';
+  const grace = `Se aplican ${terms.graceDays} dias calendario de gracia; se cobran solo los dias posteriores a la gracia.${calendar}`;
   if (terms.method === 'FIXED_DAILY') return `Mora fija de S/ ${terms.fixedDailyAmount.toFixed(2)} por dia y por cuota con saldo pendiente. ${grace}`;
   const simple = `Mora simple de ${(terms.rate * 100).toFixed(3)}% diario sobre el saldo pendiente de la cuota, sin capitalizar mora.`;
   if (terms.method === 'CAPPED_SIMPLE') return `${simple} Tope acumulado por cuota: ${(terms.capRate * 100).toFixed(3)}% del importe original de la cuota. ${grace}`;

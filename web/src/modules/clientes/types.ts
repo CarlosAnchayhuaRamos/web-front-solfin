@@ -86,6 +86,7 @@ export interface CreditDocumentChecklist {
 }
 
 export interface ClientCreditSchedule {
+  penaltyWaived?: number;
   dueDate: string;
   id: string;
   installmentNo: number;
@@ -131,6 +132,20 @@ export interface CreditReversalRequest {
   reason: string;
   cashSessionId?: string;
   latestPaymentId?: string;
+}
+
+export interface PenaltyWaiverRequest {
+  requestId: string;
+  mode: 'FULL' | 'PARTIAL';
+  amount?: number;
+  reason: string;
+}
+
+export interface PenaltyWaiverResult {
+  id: string;
+  amount: number;
+  remainingPenalty: number;
+  createdAt: string;
 }
 
 export interface CreditAdvisor {

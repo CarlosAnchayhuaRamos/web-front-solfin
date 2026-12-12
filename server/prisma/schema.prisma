@@ -387,6 +387,7 @@ model PaymentSchedule {
   interest      Decimal       @db.Decimal(14, 2)
   penalty       Decimal       @default(0) @db.Decimal(14, 2)
   penaltyPaid   Decimal       @default(0) @db.Decimal(14, 2)
+  penaltyWaived Decimal       @default(0) @db.Decimal(14, 2)
   penaltyAccruedDays Int       @default(0)
   totalDue      Decimal       @db.Decimal(14, 2)
   paidAmount    Decimal       @default(0) @db.Decimal(14, 2)

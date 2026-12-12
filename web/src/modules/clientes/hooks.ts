@@ -6,6 +6,40 @@ import type { PendingPaymentRequest } from './types';
 import type { ClientFilters, ClientPage } from './types';
 import { initialClientFilters } from './data';
 import type { CreditReversalRequest, ReversalVoucher } from './types';
+import type { PenaltyWaiverRequest, PenaltyWaiverResult } from './types';
+
+export const usePenaltyWaiver = (creditId: string, refresh: () => Promise<void>) => {
+  const [mode, setMode] = useState<PenaltyWaiverRequest['mode']>('PARTIAL');
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<PenaltyWaiverResult | null>(null);
+  const pending = useRef<PenaltyWaiverRequest | null>(null);
+  const inFlight = useRef(false);
+  const submit = async () => {
+    if (inFlight.current || result) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      pending.current ??= { requestId: crypto.randomUUID(), mode, reason: reason.trim(), ...(mode === 'PARTIAL' ? { amount: Number(amount) } : {}) };
+      const response = await apiFetch(`${apiBaseUrl}/credits/${creditId}/waive-penalty`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pending.current),
+      });
+      if (!response.ok) {
+        setError(await getApiErrorMessage(response));
+        if (response.status >= 400 && response.status < 500) pending.current = null;
+        return;
+      }
+      const data = await response.json() as { waiver: PenaltyWaiverResult };
+      setResult(data.waiver);
+      await refresh();
+    } catch { setError('No se pudo confirmar el resultado. Reintente la misma operacion.'); }
+    finally { inFlight.current = false; setBusy(false); }
+  };
+  return { mode, setMode, amount, setAmount, reason, setReason, busy, error, result, submit, locked: busy || Boolean(pending.current) };
+};
 
 export const useClients = () => {
   const [page, setPage] = useState(1);

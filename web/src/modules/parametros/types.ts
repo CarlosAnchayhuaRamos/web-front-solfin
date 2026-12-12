@@ -9,6 +9,7 @@ export type PenaltyMethod = 'SIMPLE' | 'CAPPED_SIMPLE' | 'FIXED_DAILY';
 export type PaymentFrequencyKey = 'DAILY' | 'WEEKLY' | 'MONTHLY';
 
 export interface PenaltyFrequencySetting {
+  businessDaysFrom?: string;
   capRate: number;
   fixedDailyAmount: number;
   graceDays: number;

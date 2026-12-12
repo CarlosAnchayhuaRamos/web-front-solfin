@@ -117,7 +117,7 @@ export class CreditsService {
     }
 
     const requiresAdminApproval = requester.role !== UserRole.ADMIN && input.amount > Number(requester.creditLimit);
-    const penaltySetting = normalizePenaltySettings(policy.penaltySettings, Number(policy.defaultPenaltyRate), policy.graceDays)[input.paymentFrequency];
+    const penaltySetting = readPenaltyTerms(normalizePenaltySettings(policy.penaltySettings, Number(policy.defaultPenaltyRate), policy.graceDays)[input.paymentFrequency]);
 
     const credit = await this.prisma.$transaction(async (tx) => {
       const sequence = await tx.$queryRaw<Array<{ value: bigint }>>`SELECT nextval('credit_code_seq') AS value`;
@@ -278,6 +278,7 @@ export class CreditsService {
           installmentNo: schedule.installmentNo,
           interest: Number(schedule.interest),
           paidAmount: Number(schedule.paidAmount),
+          penaltyWaived: Number(schedule.penaltyWaived),
           paidAt: schedule.paidAt?.toISOString().slice(0, 10) ?? null,
           penalty: credit.disbursedAt ? this.calculatePenalty(schedule, credit.paymentFrequency, penaltySettings) : 0,
           principal: Number(schedule.principal),

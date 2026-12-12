@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { PaymentFrequency } from '@prisma/client';
 import type { PenaltyFrequencySetting } from '../parameters/parameters.types';
 import type { PenaltyScheduleState } from './credits.types';
+import { businessCalendarCutoff, chargeablePenaltyDays, collectionDueDate, isCollectionDay } from './business-calendar';
 
 export const limaDate = (now = new Date()) => {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -17,20 +18,22 @@ export const creditDueDate = (frequency: PaymentFrequency, installmentNo: number
     let remaining = installmentNo;
     while (remaining > 0) {
       date.setUTCDate(date.getUTCDate() + 1);
-      if (date.getUTCDay() !== 0) remaining -= 1;
+      const cutoff = businessCalendarCutoff();
+      const isOpen = cutoff && date >= cutoff ? isCollectionDay(date) : date.getUTCDay() !== 0;
+      if (isOpen) remaining -= 1;
     }
-    return date;
+    return collectionDueDate(date);
   }
   if (frequency === 'WEEKLY') {
     date.setUTCDate(date.getUTCDate() + installmentNo * 7);
-    return date;
+    return collectionDueDate(date);
   }
   const day = date.getUTCDate();
   date.setUTCDate(1);
   date.setUTCMonth(date.getUTCMonth() + installmentNo - 1);
   const monthEnd = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
   date.setUTCDate(Math.min(day, monthEnd));
-  return date;
+  return collectionDueDate(date);
 };
 
 export const readPenaltyTerms = (value: unknown): PenaltyFrequencySetting => {
@@ -43,7 +46,8 @@ export const readPenaltyTerms = (value: unknown): PenaltyFrequencySetting => {
     || !Number.isInteger(setting.graceDays)) {
     throw new BadRequestException('Condiciones de mora invalidas');
   }
-  return setting;
+  const cutoff = businessCalendarCutoff();
+  return { ...setting, businessDaysFrom: cutoff?.toISOString().slice(0, 10) };
 };
 
 export const documentChecklist = (value: unknown) => {
@@ -52,7 +56,7 @@ export const documentChecklist = (value: unknown) => {
 };
 
 export const penaltyDays = (dueDate: Date, graceDays: number, today = limaDate()) =>
-  Math.max(0, Math.floor((today.getTime() - dueDate.getTime()) / 86_400_000) - graceDays);
+  chargeablePenaltyDays(dueDate, graceDays, today);
 
 export const accruedPenalty = (schedule: PenaltyScheduleState, setting: PenaltyFrequencySetting, today = limaDate()) => {
   const previous = Number(schedule.penalty);
@@ -65,5 +69,6 @@ export const accruedPenalty = (schedule: PenaltyScheduleState, setting: PenaltyF
   const total = Math.round((previous + newDays * daily) * 100) / 100;
   if (setting.method !== 'CAPPED_SIMPLE') return total;
   // The original installment fixes the lifetime cap; an abono cannot erase accrued mora.
-  return Math.max(previous, Math.min(total, Math.round(Number(schedule.totalDue) * setting.capRate * 100) / 100));
+  const cap = Math.max(0, Math.round((Number(schedule.totalDue) * setting.capRate - Number(schedule.penaltyWaived ?? 0)) * 100) / 100);
+  return Math.max(previous, Math.min(total, cap));
 };

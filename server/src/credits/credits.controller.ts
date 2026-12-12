@@ -5,12 +5,21 @@ import type { AuthTokenPayload } from '../auth/auth.types';
 import type { ConfirmCreditDocumentInput } from './credits.types';
 import { CreditsService } from './credits.service';
 import { CreditReversalsService } from './credit-reversals.service';
+import { PenaltyWaiversService } from './penalty-waivers.service';
+import type { WaivePenaltyInput } from './credits.types';
 import type { ReverseCreditInput } from './credits.types';
 import type { AssignCreditAdvisorInput, CreateCreditInput, CreditSimulationInput, DisburseCreditInput, PayInstallmentsInput } from './credits.types';
 
 @Controller('credits')
 export class CreditsController {
-  constructor(private readonly creditsService: CreditsService, private readonly reversals: CreditReversalsService) {}
+  constructor(private readonly creditsService: CreditsService, private readonly reversals: CreditReversalsService, private readonly waivers: PenaltyWaiversService) {}
+
+  @Post(':creditId/waive-penalty')
+  @Roles(UserRole.ADMIN)
+  async waivePenalty(@Param('creditId') creditId: string, @Body() input: WaivePenaltyInput, @CurrentUser() user: AuthTokenPayload) {
+    const result = await this.waivers.waive(creditId, input, user.sub);
+    return { credits: await this.creditsService.findApprovedByClient(result.clientId), waiver: result.waiver };
+  }
 
   @Post(':creditId/reverse')
   @Roles(UserRole.ADMIN)
