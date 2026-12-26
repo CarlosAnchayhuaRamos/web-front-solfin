@@ -184,6 +184,13 @@ export interface PaymentVoucher {
   voucherCode: string;
 }
 
+export interface PaymentHistoryPage {
+  page: number;
+  pageSize: number;
+  total: number;
+  items: Array<{ id: string; amount: number; paidAt: string; reversed: boolean; scheduleNumbers: number[] }>;
+}
+
 export interface PendingPaymentRequest {
   amount: number;
   requestId: string;

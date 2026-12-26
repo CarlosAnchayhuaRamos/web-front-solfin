@@ -1,12 +1,8 @@
-const { isCollectionDay, collectionDueDate, businessCalendarCutoff } = require('../../src/credits/business-calendar');
+const { isCollectionDay, collectionDueDate, businessCalendarCutoff, configureBusinessCalendar } = require('../../src/credits/business-calendar');
 const { penaltyDays, accruedPenalty, creditDueDate } = require('../../src/credits/credits.lib');
 const date = (value) => new Date(`${value}T00:00:00Z`);
-const previousCutoff = process.env.PENALTY_BUSINESS_DAYS_FROM;
-beforeEach(() => { process.env.PENALTY_BUSINESS_DAYS_FROM = '2026-12-12'; });
-afterAll(() => {
-  if (previousCutoff === undefined) delete process.env.PENALTY_BUSINESS_DAYS_FROM;
-  else process.env.PENALTY_BUSINESS_DAYS_FROM = previousCutoff;
-});
+beforeEach(() => configureBusinessCalendar('2026-12-12'));
+afterAll(() => configureBusinessCalendar(null));
 
 test('Saturdays open, Sundays and national holidays closed, no optional or regional closures', () => {
   expect(isCollectionDay(date('2026-12-12'))).toBe(true);
@@ -45,6 +41,6 @@ test('partial payments and waiver checkpoints accrue only new chargeable days', 
 });
 
 test('invalid activation date fails rather than changing calculation silently', () => {
-  process.env.PENALTY_BUSINESS_DAYS_FROM = '2026-02-30';
-  expect(() => businessCalendarCutoff()).toThrow('fecha');
+  expect(() => configureBusinessCalendar('2026-02-30')).toThrow('fecha');
+  expect(businessCalendarCutoff()).toEqual(date('2026-12-12'));
 });

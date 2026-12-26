@@ -3,7 +3,7 @@ import { CreditStatus, PaymentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { accruedPenalty, limaDate, penaltyDays, readPenaltyTerms } from './credits.lib';
 import type { PenaltyWaiverResult, WaivePenaltyInput } from './credits.types';
-import { businessCalendarCutoff } from './business-calendar';
+import { configureBusinessCalendar } from './business-calendar';
 
 const round = (value: number) => Math.round(value * 100) / 100;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -13,13 +13,13 @@ export class PenaltyWaiversService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {}
 
   async onModuleInit() {
-    const cutoff = businessCalendarCutoff();
     const activation = await this.prisma.auditLog.findFirst({ where: { action: 'ACTIVATE_BUSINESS_CALENDAR', entityId: 'collection-calendar' } });
-    if (!activation && !cutoff) return;
+    if (!activation) { configureBusinessCalendar(null); return; }
     const stored = activation?.after as { cutoff?: string } | null;
-    if (!cutoff || stored?.cutoff !== cutoff.toISOString()) {
-      throw new Error('Active el calendario con la fecha de despliegue. No cambie PENALTY_BUSINESS_DAYS_FROM despues de activarlo.');
+    if (typeof stored?.cutoff !== 'string' || !/^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/.test(stored.cutoff)) {
+      throw new Error('El registro de activacion del calendario requiere revision');
     }
+    configureBusinessCalendar(stored.cutoff.slice(0, 10));
   }
 
   async waive(creditId: string, input: WaivePenaltyInput, userId: string) {

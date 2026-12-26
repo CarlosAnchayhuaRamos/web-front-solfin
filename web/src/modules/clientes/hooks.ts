@@ -7,6 +7,32 @@ import type { ClientFilters, ClientPage } from './types';
 import { initialClientFilters } from './data';
 import type { CreditReversalRequest, ReversalVoucher } from './types';
 import type { PenaltyWaiverRequest, PenaltyWaiverResult } from './types';
+import type { PaymentHistoryPage } from './types';
+
+export const usePaymentHistory = (creditId: string) => {
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<PaymentHistoryPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    const abort = new AbortController();
+    setLoading(true);
+    setData(null);
+    setError(null);
+    void (async () => {
+      try {
+        const response = await apiFetch(`${apiBaseUrl}/credits/${creditId}/payment-history?page=${page}`, { signal: abort.signal, cache: 'no-store' });
+        if (!response.ok) { if (!abort.signal.aborted) setError(await getApiErrorMessage(response)); return; }
+        const result = await response.json() as PaymentHistoryPage;
+        if (!abort.signal.aborted) setData(result);
+      } catch { if (!abort.signal.aborted) setError('No se pudo cargar el historial de pagos'); }
+      finally { if (!abort.signal.aborted) setLoading(false); }
+    })();
+    return () => abort.abort();
+  }, [creditId, page, reload]);
+  return { page, setPage, data, loading, error, retry: () => setReload((value) => value + 1) };
+};
 
 export const usePenaltyWaiver = (creditId: string, refresh: () => Promise<void>) => {
   const [mode, setMode] = useState<PenaltyWaiverRequest['mode']>('PARTIAL');

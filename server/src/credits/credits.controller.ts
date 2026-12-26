@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { PaymentHistoryService } from './payment-history.service';
 import { UserRole } from '@prisma/client';
 import { CurrentUser, Public, Roles } from '../auth/auth.decorators';
 import type { AuthTokenPayload } from '../auth/auth.types';
@@ -12,7 +13,19 @@ import type { AssignCreditAdvisorInput, CreateCreditInput, CreditSimulationInput
 
 @Controller('credits')
 export class CreditsController {
-  constructor(private readonly creditsService: CreditsService, private readonly reversals: CreditReversalsService, private readonly waivers: PenaltyWaiversService) {}
+  constructor(private readonly creditsService: CreditsService, private readonly reversals: CreditReversalsService, private readonly waivers: PenaltyWaiversService, private readonly history: PaymentHistoryService) {}
+
+  @Get(':creditId/payment-history')
+  @Roles(UserRole.ADMIN, UserRole.CASHIER)
+  paymentHistory(@Param('creditId') creditId: string, @Query('page') page: string | undefined, @CurrentUser() user: AuthTokenPayload) {
+    return this.history.list(creditId, user.sub, page);
+  }
+
+  @Get(':creditId/receipts/:receiptId')
+  @Roles(UserRole.ADMIN, UserRole.CASHIER)
+  paymentReceipt(@Param('creditId') creditId: string, @Param('receiptId') receiptId: string, @CurrentUser() user: AuthTokenPayload) {
+    return this.history.receipt(creditId, receiptId, user.sub);
+  }
 
   @Post(':creditId/waive-penalty')
   @Roles(UserRole.ADMIN)

@@ -10,6 +10,7 @@ import { clientStatusOptions, initialClientForm, initialCreditDocumentChecklist 
 import { useClientCredits, useClients } from './hooks';
 import { CreditReversal, ReversalReceipt } from './components/credit-reversal';
 import { PenaltyWaiver } from './components/penalty-waiver';
+import { PaymentHistory } from './components/payment-history';
 import {
   getClientRiskColor,
   getClientRiskLabel,
@@ -54,6 +55,7 @@ export const ClientesView: React.FC = () => {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [selectedCreditId, setSelectedCreditId] = useState<string | null>(null);
+  const [creditTab, setCreditTab] = useState('installments');
   const [reversalCreditId, setReversalCreditId] = useState<string | null>(null);
   const [waiverCreditId, setWaiverCreditId] = useState<string | null>(null);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
@@ -641,11 +643,19 @@ export const ClientesView: React.FC = () => {
           <div className="card">
             <div className="card__header">
               <div>
-                <h2 className="card__title">Detalle de cuotas</h2>
+                <h2 className="card__title">Detalle del credito</h2>
                 <p className="card__description">{selectedCredit ? selectedCredit.code : 'Sin credito seleccionado'}</p>
               </div>
             </div>
             <div className="card__body">
+              <div className="credit-detail-tabs" role="tablist" aria-label="Detalle del credito">
+                <Button id="installments-tab" role="tab" aria-selected={creditTab === 'installments'} aria-controls="installments-panel" variant="outline" onClick={() => setCreditTab('installments')}>Detalle de cuotas</Button>
+                {canUseCashSessions ? <Button id="history-tab" role="tab" aria-selected={creditTab === 'history'} aria-controls="history-panel" variant="outline" onClick={() => setCreditTab('history')}>Historial de pagos</Button> : null}
+              </div>
+              {creditTab === 'history' && canUseCashSessions ? <div id="history-panel" role="tabpanel" aria-labelledby="history-tab">
+                {selectedCredit ? <PaymentHistory key={selectedCredit.id} creditId={selectedCredit.id} print={printVoucher} /> : <p>Selecciona un credito.</p>}
+              </div> : null}
+              <div id="installments-panel" role="tabpanel" aria-labelledby="installments-tab" hidden={creditTab !== 'installments'}>
               {selectedCredit && selectedCredit.status === 'APROBADO' && canPrintClientCreditDocuments ? (
                 <>
                   <div className="actions">
@@ -763,6 +773,7 @@ export const ClientesView: React.FC = () => {
               ) : (
                 <p>Selecciona un credito.</p>
               )}
+              </div>
             </div>
           </div>
         </section>
@@ -810,7 +821,7 @@ const limitDecimals = (value: string, decimals: number) => {
   return `${integerPart}.${decimalPart.slice(0, decimals)}`;
 };
 
-const printVoucher = (voucher: PaymentVoucher, targetWindow?: Window | null) => {
+const printVoucher = (voucher: PaymentVoucher, targetWindow?: Window | null, reversed = false) => {
   const printWindow = targetWindow ?? window.open('', '_blank', 'width=960,height=680');
 
   if (!printWindow) return;
@@ -828,6 +839,7 @@ const printVoucher = (voucher: PaymentVoucher, targetWindow?: Window | null) => 
     <section class="voucher-copy">
       ${getPrintBrandMarkup(window.location.origin)}
       <div class="voucher-heading"><h1>Voucher de pago</h1><span>${includeSignature ? 'EMPRESA' : 'CLIENTE'}</span></div>
+      ${reversed ? '<div class="reversed-payment"><strong>PAGO REVERTIDO - SIN VALIDEZ COMO COBRO VIGENTE</strong></div>' : ''}
       <p><span>Cliente</span><strong>${clientName}</strong></p>
       <p><span>DNI / Credito</span><strong>${clientDni} / ${creditCode}</strong></p>
       <div class="paired"><p><span>Cuotas</span><strong>${voucher.scheduleNumbers.join(', ')}</strong></p><p><span>Fecha de pago</span><strong>${escapePrintHtml(paidDate)}</strong></p></div>
@@ -853,6 +865,7 @@ const printVoucher = (voucher: PaymentVoucher, targetWindow?: Window | null) => 
           .voucher-copy + .voucher-copy { border-left: 1px dashed #777; padding: 0 0 0 5mm; }
           .voucher-heading { display: flex; align-items: center; justify-content: space-between; gap: 3mm; margin: 2mm 0; }
           .voucher-heading span { font-size: 7pt; }
+          .reversed-payment { border: 1px solid #111; padding: 1mm; margin-bottom: 1mm; font-size: 8pt; }
           h1 { font-size: 11pt; margin: 0; }
           p { display: grid; grid-template-columns: 23mm minmax(0, 1fr); gap: 2mm; margin: 1mm 0; }
           p span, footer span { color: #4b5563; }

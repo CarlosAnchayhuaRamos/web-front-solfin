@@ -77,19 +77,21 @@ test('allocation uses oldest pending installments and excludes settled schedules
   expect(tx.paymentSchedule.update.mock.calls.map(([arg]) => [arg.where.id, arg.data.penaltyWaived])).toEqual([['schedule', 7], ['second', 3]]);
 });
 
-test('activation guard refuses missing or changed cutoff after first activation', async () => {
+test('startup loads persisted cutoff, preserves inactive state and rejects corrupt data', async () => {
   const { service, db } = setup();
-  const old = process.env.PENALTY_BUSINESS_DAYS_FROM;
+  const { businessCalendarCutoff, configureBusinessCalendar } = require('../../src/credits/business-calendar');
   try {
     db.auditLog = { findFirst: jest.fn(async () => ({ after: { cutoff: '2026-12-12T00:00:00.000Z' } })) };
-    delete process.env.PENALTY_BUSINESS_DAYS_FROM;
-    await expect(service.onModuleInit()).rejects.toThrow('Active el calendario');
-    process.env.PENALTY_BUSINESS_DAYS_FROM = '2026-12-13';
-    await expect(service.onModuleInit()).rejects.toThrow('Active el calendario');
-    process.env.PENALTY_BUSINESS_DAYS_FROM = '2026-12-12';
     await expect(service.onModuleInit()).resolves.toBeUndefined();
+    expect(businessCalendarCutoff().toISOString()).toBe('2026-12-12T00:00:00.000Z');
+    await service.onModuleInit();
+    expect(businessCalendarCutoff().toISOString()).toBe('2026-12-12T00:00:00.000Z');
+    db.auditLog.findFirst.mockResolvedValueOnce({ after: {} });
+    await expect(service.onModuleInit()).rejects.toThrow('requiere revision');
+    db.auditLog.findFirst.mockResolvedValueOnce(null);
+    await service.onModuleInit();
+    expect(businessCalendarCutoff()).toBeNull();
   } finally {
-    if (old === undefined) delete process.env.PENALTY_BUSINESS_DAYS_FROM;
-    else process.env.PENALTY_BUSINESS_DAYS_FROM = old;
+    configureBusinessCalendar(null);
   }
 });

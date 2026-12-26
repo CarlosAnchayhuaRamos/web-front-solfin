@@ -1,27 +1,24 @@
 // Deployment runbook (from server/, take a DB backup and stop the API first):
 // 1. npx prisma db execute --schema prisma/schema.prisma --file prisma/operations/20261212-penalty-waivers.sql
 // 2. npx prisma generate && npm run build
-// 3. Set PENALTY_BUSINESS_DAYS_FROM=YYYY-MM-DD to today's Lima date here and permanently in Render.
-// 4. node prisma/operations/activate-business-calendar.cjs
-// 5. Deploy API and frontend. Never remove/change the cutoff on later deployments.
+// 3. node prisma/operations/activate-business-calendar.cjs (uses today's Lima date on first activation)
+// 4. Deploy/restart API and frontend. The API loads the immutable activation date from the DB.
 // No cash/payment records or historic receipts are modified. Paid/canceled schedules remain untouched.
 require('dotenv').config();
 const { PrismaClient } = require('@prisma/client');
-const { businessCalendarCutoff, collectionDueDate } = require('../../dist/credits/business-calendar');
-const { penaltyDays, readPenaltyTerms } = require('../../dist/credits/credits.lib');
+const { configureBusinessCalendar, collectionDueDate } = require('../../dist/credits/business-calendar');
+const { limaDate, penaltyDays, readPenaltyTerms } = require('../../dist/credits/credits.lib');
 const prisma = new PrismaClient();
 (async () => {
-  const cutoff = businessCalendarCutoff();
-  if (!cutoff) throw new Error('Configure PENALTY_BUSINESS_DAYS_FROM antes de activar');
-  const limaToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  if (cutoff.toISOString().slice(0, 10) !== limaToday) throw new Error('La primera activacion debe ejecutarse en la fecha de corte');
   await prisma.$transaction(async (tx) => {
     await tx.$executeRawUnsafe('LOCK TABLE credits, payment_schedules IN SHARE ROW EXCLUSIVE MODE');
-    const prior = await tx.auditLog.findFirst({ where: { action: 'ACTIVATE_BUSINESS_CALENDAR' } });
+    const prior = await tx.auditLog.findFirst({ where: { action: 'ACTIVATE_BUSINESS_CALENDAR', entityId: 'collection-calendar' } });
     if (prior) {
-      if (prior.after.cutoff !== cutoff.toISOString()) throw new Error('El calendario ya fue activado con otra fecha');
+      console.log(JSON.stringify({ alreadyActive: true, cutoff: prior.after.cutoff }));
       return;
     }
+    const cutoff = limaDate();
+    configureBusinessCalendar(cutoff.toISOString().slice(0, 10));
     const schedules = await tx.paymentSchedule.findMany({ where: { dueDate: { gte: cutoff }, status: { in: ['PENDIENTE', 'PARCIAL', 'VENCIDO'] }, credit: { status: { in: ['APROBADO', 'ACTIVO', 'VENCIDO'] } } } });
     let changed = 0;
     for (const schedule of schedules) {

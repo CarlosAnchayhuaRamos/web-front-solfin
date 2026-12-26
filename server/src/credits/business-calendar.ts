@@ -4,15 +4,18 @@ const holidays = new Holidays('PE', { types: ['public'] });
 const holidayYears = new Map<number, Set<string>>();
 const dayMs = 86_400_000;
 
-export const businessCalendarCutoff = () => {
-  const value = process.env.PENALTY_BUSINESS_DAYS_FROM;
-  if (!value) return null;
+let activationDate: Date | null = null;
+
+export const configureBusinessCalendar = (value: string | null) => {
+  if (value === null) { activationDate = null; return; }
   const date = new Date(`${value}T00:00:00.000Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
-    throw new Error('PENALTY_BUSINESS_DAYS_FROM debe ser una fecha YYYY-MM-DD valida y fija');
+    throw new Error('La fecha interna de activacion del calendario no es valida');
   }
-  return date;
+  activationDate = date;
 };
+
+export const businessCalendarCutoff = () => activationDate ? new Date(activationDate) : null;
 
 export const isCollectionDay = (date: Date) => {
   if (date.getUTCDay() === 0) return false;

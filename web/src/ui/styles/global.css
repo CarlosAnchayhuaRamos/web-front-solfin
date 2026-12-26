@@ -915,6 +915,21 @@ a {
   min-width: 160px;
 }
 
+.credit-detail-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.credit-detail-tabs [aria-selected='true'] {
+  border-color: var(--primary);
+  box-shadow: inset 0 -2px 0 var(--primary);
+  font-weight: 700;
+}
+
 .credit-actions-cell select {
   width: 100%;
   min-width: 132px;
